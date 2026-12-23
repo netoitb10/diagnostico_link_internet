@@ -15,7 +15,7 @@ set -uo pipefail
 SERVER_ID=""                  # Ex: "12345" (vazio = seleção automática pela Ookla)
 SLA_MIN_DOWN="100"            # Download mínimo esperado em Mbps
 SLA_MIN_UP="50"               # Upload mínimo esperado em Mbps
-SLA_MAX_LAT="40"              # Latência máxima aceitável em ms
+SLA_MAX_LAT="60"              # Latência máxima aceitável em ms
 SLA_MAX_LOSS="1.0"            # Perda de pacotes máxima aceitável em %
 SKIP_INSTALL_PROMPT="false"   # true = não pergunta sobre apt (modo cron/systemd)
 
