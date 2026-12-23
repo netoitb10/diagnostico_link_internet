@@ -20,7 +20,6 @@ import ssl
 import subprocess
 import threading
 import time
-import json
 import urllib.parse
 import updater_web
 
@@ -1539,6 +1538,15 @@ async function iniciarTeste() {
 """
 
 
+def _allow_remote_ideas():
+    try:
+        cfg = updater_web.upd.load_config()
+        val = cfg.get("allow_remote_ideas")
+        return True if val is None else bool(val)
+    except Exception:
+        return True
+
+
 class PainelHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         print(f"[{time.strftime('%d/%m/%Y %H:%M:%S')}] {self.address_string()} - {fmt % args}")
@@ -1622,7 +1630,19 @@ class PainelHandler(BaseHTTPRequestHandler):
             return
 
         if path in ("/", "/index.html"):
-            self._send_bytes(200, "text/html; charset=utf-8", INDEX_HTML.encode("utf-8"))
+            is_local = updater_web.is_localhost_client(self.client_address[0])
+            addon = updater_web.render_panel_addon(
+                is_localhost=is_local,
+                allow_remote_ideas=_allow_remote_ideas(),
+            )
+            page_html = INDEX_HTML
+            if addon:
+                if "</body>" in page_html:
+                    head, tail = page_html.rsplit("</body>", 1)
+                    page_html = f"{head}{addon}\n</body>{tail}"
+                else:
+                    page_html = page_html + addon
+            self._send_bytes(200, "text/html; charset=utf-8", page_html.encode("utf-8"))
             return
 
         if path in ("/historico_link.html", "/historico"):
@@ -1657,6 +1677,35 @@ class PainelHandler(BaseHTTPRequestHandler):
 
         if path == "/api/status":
             self._send_json(200, RUN_STATE)
+            return
+
+        if path == "/api/updater/status":
+            if not updater_web.is_localhost_client(self.client_address[0]):
+                self._send_json(403, {"ok": False, "erro": "Acesso restrito ao localhost."})
+                return
+            self._send_json(200, updater_web.get_status_payload())
+            return
+
+        if path == "/api/ideias":
+            if not updater_web.is_localhost_client(self.client_address[0]):
+                self._send_json(403, {"ok": False, "erro": "Acesso restrito ao localhost."})
+                return
+            self._send_json(200, {"ok": True, "ideas": updater_web.load_ideas(limit=100)})
+            return
+
+        if path == "/api/ideias/download":
+            if not updater_web.is_localhost_client(self.client_address[0]):
+                self._send_json(403, {"ok": False, "erro": "Acesso restrito ao localhost."})
+                return
+            self._send_bytes(
+                200,
+                "text/plain; charset=utf-8",
+                updater_web.format_ideas_txt(),
+                extra_headers=[
+                    ("Content-Disposition", 'attachment; filename="ideias_melhorias.txt"'),
+                    ("X-Content-Type-Options", "nosniff"),
+                ],
+            )
             return
 
         self._send_json(404, {"ok": False, "erro": "Página não encontrada."})
@@ -1697,6 +1746,68 @@ class PainelHandler(BaseHTTPRequestHandler):
                 f"Max-Age={SESSION_TTL}; HttpOnly; SameSite=Strict{secure_flag}"
             )
             self._send_json(200, {"ok": True}, extra_headers=[("Set-Cookie", cookie_val)])
+            return
+
+        if path in ("/api/updater/check", "/api/updater/apply"):
+            if not self._sessao_valida():
+                self._send_json(401, {"ok": False, "erro": "Sessão expirada ou não verificada.", "message": "Sessão expirada ou não verificada."})
+                return
+            if not updater_web.is_localhost_client(self.client_address[0]):
+                self._send_json(403, {"ok": False, "erro": "Acesso restrito ao localhost.", "message": "Acesso restrito ao localhost."})
+                return
+            if not updater_web.is_same_origin(self.headers):
+                self._send_json(403, {"ok": False, "erro": "Origem da requisição inválida.", "message": "Origem da requisição inválida."})
+                return
+            try:
+                if path == "/api/updater/check":
+                    res = updater_web.start_check_async()
+                else:
+                    res = updater_web.start_apply_async()
+                self._send_json(202 if res.get("ok") else 409, res)
+            except Exception as exc:
+                self._send_json(500, {"ok": False, "erro": str(exc), "message": f"Erro ao iniciar operação: {exc}"})
+            return
+
+        if path == "/api/ideias":
+            if not self._sessao_valida():
+                self._send_json(401, {"ok": False, "error": "Sessão expirada ou não verificada."})
+                return
+            if not updater_web.is_same_origin(self.headers):
+                self._send_json(403, {"ok": False, "error": "Origem da requisição inválida."})
+                return
+            client_ip = self.client_address[0]
+            if not updater_web.is_localhost_client(client_ip) and not _allow_remote_ideas():
+                self._send_json(403, {"ok": False, "error": "Envio remoto de sugestões desativado neste servidor."})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self._send_json(400, {"ok": False, "error": "Cabeçalho Content-Length inválido."})
+                return
+            if length <= 0 or length > 16384:
+                self._send_json(400 if length <= 0 else 413, {"ok": False, "error": "Tamanho de requisição inválido."})
+                return
+            try:
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(payload, dict):
+                    raise ValueError("JSON inválido.")
+            except Exception:
+                self._send_json(400, {"ok": False, "error": "Corpo JSON inválido."})
+                return
+            try:
+                entry = updater_web.save_idea(
+                    message=payload.get("message", ""),
+                    author=payload.get("author", ""),
+                    category=payload.get("category", "melhoria"),
+                    client_ip=client_ip,
+                )
+                self._send_json(201, {"ok": True, "idea": entry})
+            except ValueError as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+            except RuntimeError as exc:
+                self._send_json(507, {"ok": False, "error": str(exc)})
+            except Exception:
+                self._send_json(500, {"ok": False, "error": "Erro interno ao salvar sugestão."})
             return
 
         if path != "/api/medir":
