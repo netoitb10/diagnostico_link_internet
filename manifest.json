@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-23T15:58:54-03:00",
+  "ookla_speedtest": {
+    "recommended_version": "",
+    "notes": "Preencha opcionalmente a versao oficial atual em https://www.speedtest.net/apps/cli"
+  },
+  "files": {
+    "medir_link.sh": {
+      "path": "medir_link.sh",
+      "version": "1.0.0",
+      "sha256": "d644fda2cbae2e2c651c9e10d3c2c290d9f8deb493b5b0e99a2f595f3c9a0c01"
+    },
+    "painel_link.py": {
+      "path": "painel_link.py",
+      "version": "1.0.0",
+      "sha256": "bb5714f2ee8df8e7ed36779f3601df360a4129b63e067d958f17bd1452499bb5"
+    },
+    "atualizar_link.py": {
+      "path": "atualizar_link.py",
+      "version": "1.0.0",
+      "sha256": "706932a091d6a65a9d307ea8d6530be179aadf7202ede99a59ac67ed7a312bde"
+    }
+  },
+  "changelog": [
+    {
+      "date": "2026-12-23",
+      "version": "1.0.0",
+      "summary": "Versao inicial do diagnostico de link"
+    },
+    {
+      "date": "2026-12-23",
+      "version": "1.0.0",
+      "summary": "Versao inicial do diagnostico de link"
+    },
+    {
+      "date": "2026-12-23",
+      "version": "1.0.0",
+      "summary": "Versao inicial do diagnostico de link"
+    }
+  ]
+}

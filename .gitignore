@@ -1,0 +1,14 @@
+.updater_token
+.secret_key
+updater_config.json
+updater_state.json
+updater.log
+.updater.lock
+ideias_melhorias.jsonl
+historico_link.html
+backups/
+certs/
+img/
+*.bak*
+__pycache__/
+*.pyc
